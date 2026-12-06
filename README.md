@@ -156,7 +156,7 @@ Start broad, then narrow the view. These Wireshark display filters are useful st
 | Queries for a particular domain | `dns.qry.name == "example.com"` |
 | DNS responses | `dns.flags.response == 1` |
 | DNS responses with a non-zero response code | `dns.flags.response == 1 && dns.flags.rcode != 0` |
-| Ordinary DNS over UDP or TCP | `udp.port == 53 || tcp.port == 53` |
+| Ordinary DNS over UDP or TCP | `udp.port == 53 \|\| tcp.port == 53` |
 | HTTP responses with status 302, if HTTP is visible and dissected | `http.response.code == 302` |
 | TLS ClientHello messages | `tls.handshake.type == 1` |
 | TLS SNI containing a block-page hostname, if SNI is present | `tls.handshake.extensions_server_name contains "block.opendns.com"` |
