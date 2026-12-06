@@ -7,7 +7,6 @@ A practical networking and cybersecurity lab on applying a DNS-layer web policy 
 | Author | Sujal Lamichhane |
 | Program | BCS – Network Technology & Cyber Security |
 | College | Forbes College, Bharatpur-2, Chitwan |
-| Submitted to | Rajan Dhital Sir |
 | Original project date | July 2024 |
 | Project report | [`Ciscoumbrella-bysujal.docx`](Ciscoumbrella-bysujal.docx) |
 
@@ -24,7 +23,7 @@ A practical networking and cybersecurity lab on applying a DNS-layer web policy 
 - [Record results](#record-results)
 - [Troubleshooting](#troubleshooting)
 - [Security, privacy, and limitations](#security-privacy-and-limitations)
-- [Screenshot checklist](#screenshot-checklist)
+- [Original report screenshots](#original-report-screenshots)
 - [Glossary](#glossary)
 - [Repository contents](#repository-contents)
 - [References](#references)
@@ -218,19 +217,56 @@ A strong result includes the policy configuration, the client identity, a fresh 
 - Keep packet captures private. Before publishing screenshots or `.pcapng` files, inspect and redact identifying information and unrelated traffic.
 - Use filtering to enforce an authorized organizational or classroom policy. This README does not provide instructions for evading an organization’s security controls.
 
-## Screenshot checklist
+## Original report screenshots
 
-The following placeholders can be replaced with sanitized images in `docs/screenshots/`:
+These 14 PNGs are extracted from the original report in document order. Click a preview to open its full-size image. They are unredacted copies of the report images and may show device, network, or account details.
 
-1. Umbrella destination list and policy association.
-2. Roaming-client status or network identity, with account and address details hidden.
-3. Wireshark interface selection and capture start.
-4. Browser or command-line test attempt with timestamp.
-5. DNS query/response details for the blocked test.
-6. Follow-on block-page traffic, only if observed.
-7. Matching allowed-control result.
+<details>
+<summary>View the 14 extracted images</summary>
 
-Use clear filenames such as `01-umbrella-policy.png` and `04-dns-response.png`. Add images to the repository and replace these checklist items with Markdown image links when they are ready; do not leave sensitive details visible.
+### 1. Forbes College logo
+[![Forbes College logo](docs/screenshots/01-forbes-college-logo.png)](docs/screenshots/01-forbes-college-logo.png)
+
+### 2. Cisco Umbrella sign-in page
+[![Cisco Umbrella sign-in page](docs/screenshots/02-umbrella-login.png)](docs/screenshots/02-umbrella-login.png)
+
+### 3. Network identity configuration
+[![Network identity configuration](docs/screenshots/03-network-identity.png)](docs/screenshots/03-network-identity.png)
+
+### 4. Roaming-client status
+[![Roaming-client status](docs/screenshots/04-roaming-client-status.png)](docs/screenshots/04-roaming-client-status.png)
+
+### 5. Global Block destination list
+[![Global Block destination list](docs/screenshots/05-global-block-list.png)](docs/screenshots/05-global-block-list.png)
+
+### 6. Wireshark capture screen
+[![Wireshark capture screen](docs/screenshots/06-wireshark-capture-screen.png)](docs/screenshots/06-wireshark-capture-screen.png)
+
+### 7. Wireshark interface selection
+[![Wireshark interface selection](docs/screenshots/07-wireshark-interface-selection.png)](docs/screenshots/07-wireshark-interface-selection.png)
+
+### 8. Wireshark capture control
+[![Wireshark capture control](docs/screenshots/08-wireshark-capture-control.png)](docs/screenshots/08-wireshark-capture-control.png)
+
+### 9. Block page for kali.org
+[![Umbrella block page for kali.org](docs/screenshots/09-blocked-kali-org.png)](docs/screenshots/09-blocked-kali-org.png)
+
+### 10. Block page for Forbes College
+[![Umbrella block page for Forbes College](docs/screenshots/10-blocked-forbes-college.png)](docs/screenshots/10-blocked-forbes-college.png)
+
+### 11. Stop-capture control
+[![Wireshark stop-capture control](docs/screenshots/11-stop-capture.png)](docs/screenshots/11-stop-capture.png)
+
+### 12. Wireshark display filter
+[![Wireshark display filter](docs/screenshots/12-wireshark-display-filter.png)](docs/screenshots/12-wireshark-display-filter.png)
+
+### 13. Wireshark traffic analysis
+[![Wireshark traffic analysis](docs/screenshots/13-wireshark-traffic-analysis.png)](docs/screenshots/13-wireshark-traffic-analysis.png)
+
+### 14. DNS response analysis
+[![Wireshark DNS response analysis](docs/screenshots/14-dns-response-analysis.png)](docs/screenshots/14-dns-response-analysis.png)
+
+</details>
 
 ## Glossary
 
@@ -255,6 +291,7 @@ Use clear filenames such as `01-umbrella-policy.png` and `04-dns-response.png`. 
 |---|---|
 | `README.md` | Project overview, lab procedure, analysis guide, and reporting notes. |
 | `Ciscoumbrella-bysujal.docx` | Original project report with setup and capture screenshots. |
+| `docs/screenshots/` | The 14 PNG images extracted from the report. |
 
 ## References
 
