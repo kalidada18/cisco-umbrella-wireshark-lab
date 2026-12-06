@@ -1,6 +1,6 @@
 # Blocking Websites with Cisco Umbrella and Analyzing Traffic with Wireshark
 
-A practical networking and cybersecurity lab on applying a DNS-layer web policy with Cisco Umbrella, then capturing and examining the resulting network traffic with Wireshark.
+A hands-on networking lab: apply a DNS-layer web policy with Cisco Umbrella, then use Wireshark to see exactly what happens on the wire when a blocked domain is requested.
 
 | Project detail | Information |
 |---|---|
@@ -10,17 +10,27 @@ A practical networking and cybersecurity lab on applying a DNS-layer web policy 
 | Original project date | July 2024 |
 | Project report | [`Ciscoumbrella-bysujal.docx`](Ciscoumbrella-bysujal.docx) |
 
-> **Lab-use notice:** Run this exercise only on devices and networks you own or are authorized to administer. Use a test domain or obtain permission before changing a shared network’s web policy. Do not publish packet captures containing other users’ traffic, credentials, internal addresses, or personal data.
+> **Lab-use notice:** Run this exercise only on devices and networks you own or are authorized to administer. Use a test domain or obtain permission before changing a shared network's web policy. Do not publish packet captures containing other users' traffic, credentials, internal addresses, or personal data.
+
+## Workflow at a glance
+
+1. **Block** — Add test domains to an Umbrella destination list and attach the list to your policy.
+2. **Capture** — Start Wireshark on the client's interface, flush DNS caches, and trigger one request per test domain.
+3. **Analyze** — Filter for `dns` traffic and check query names, response codes, answer records, and follow-on block-page requests.
+4. **Document** — Record results in the worksheet below, with screenshot and packet evidence.
+
+Each step is detailed in the numbered sections that follow. The full procedure takes roughly 30 minutes on an enrolled test device.
 
 ## Contents
 
+- [Workflow at a glance](#workflow-at-a-glance)
 - [Project overview](#project-overview)
 - [How the traffic path works](#how-the-traffic-path-works)
 - [Tools and prerequisites](#tools-and-prerequisites)
-- [Configure a test block policy](#1-configure-a-test-block-policy)
-- [Capture the test traffic](#2-capture-the-test-traffic)
-- [Analyze the capture](#3-analyze-the-capture)
-- [Record results](#record-results)
+- [Step 1: Configure a test block policy](#step-1-configure-a-test-block-policy)
+- [Step 2: Capture the test traffic](#step-2-capture-the-test-traffic)
+- [Step 3: Analyze the capture](#step-3-analyze-the-capture)
+- [Results](#results)
 - [Troubleshooting](#troubleshooting)
 - [Security, privacy, and limitations](#security-privacy-and-limitations)
 - [Original report screenshots](#original-report-screenshots)
@@ -30,35 +40,23 @@ A practical networking and cybersecurity lab on applying a DNS-layer web policy 
 
 ## Project overview
 
-### Purpose
+This lab pairs two tasks: **enforcement** (make Umbrella block specific domains) and **observation** (watch the resulting traffic in Wireshark). Working both sides teaches how DNS policy enforcement behaves from the client's perspective, and it trains you to back conclusions with packet-level evidence instead of assumptions.
 
-This project demonstrates two connected tasks:
-
-1. **Enforcement:** Configure Cisco Umbrella to block selected domain names for a defined network identity or managed endpoint.
-2. **Observation:** Use Wireshark to capture a controlled access attempt and determine what DNS and follow-on traffic are visible at the capture point.
-
-The experiment is useful for learning how DNS policy enforcement works and how to support a conclusion with packet-level evidence. It is **not** by itself a test of every kind of censorship or filtering. A DNS-layer block does not prove that IP blocking, deep packet inspection (DPI), or other mechanisms are being used.
-
-### Questions the lab can answer
+### Questions this lab answers
 
 - Did the client issue a DNS query for the test domain during the capture?
 - What response code and answer records did the resolver return?
-- Did the browser make a follow-on request to a block-page host or another destination?
-- Does an allowed control domain behave differently under the same capture conditions?
-- What traffic is visible, and what remains hidden because of caching, encryption, or the capture location?
+- Did the browser make follow-on requests to a block-page host?
+- Does an allowed control domain behave differently under identical conditions?
+- Which traffic is visible at the capture point, and what stays hidden because of caching, encryption, or interface placement?
 
-### Tools
+### What this lab does not prove
 
-| Tool | Role in the experiment |
-|---|---|
-| Cisco Umbrella dashboard | Configure the policy and the domain destination list. |
-| Umbrella roaming client, where used | Applies the organization’s Umbrella policy to an enrolled endpoint away from the office network. Exact behavior depends on client status and configuration. |
-| Wireshark | Capture packets and inspect DNS, HTTP, TLS, and other visible protocol metadata. |
-| Test endpoint and browser | Generate repeatable DNS lookups and access attempts. |
+A DNS-layer block shows only that name resolution was filtered. It says nothing on its own about IP blocking, deep packet inspection (DPI), or other filtering mechanisms. Keep claims scoped to what the capture actually shows.
 
 ## How the traffic path works
 
-A simplified view of the experiment is below. The exact resolver path depends on whether the device is using a roaming client, network-level Umbrella DNS, another forwarding setup, or encrypted DNS. The diagram is conceptual; it is not a claim that every deployment uses the same packet sequence.
+The exact resolver path depends on your setup: a roaming client, network-level Umbrella DNS, another forwarder, or encrypted DNS all produce different packet sequences. The diagram below is conceptual, not a claim about every deployment.
 
 ```mermaid
 flowchart LR
@@ -72,198 +70,201 @@ flowchart LR
     O -. DNS and follow-on traffic may be visible .-> W
 ```
 
-### What to expect conceptually
+In normal operation, an application asks the OS resolver for an `A` (IPv4) or `AAAA` (IPv6) record. Umbrella evaluates the request against the policy bound to that user, device, network, and domain, then returns either the answer or a policy response.
 
-When an application needs an address, it asks the operating system resolver for a DNS record, commonly an `A` record for IPv4 and/or an `AAAA` record for IPv6. Umbrella evaluates the request against the policy that applies to that user, device, network, and domain.
+Three things change what Wireshark can show you:
 
-For an allowed domain, the resolver ordinarily returns the domain’s DNS answer. For a blocked domain, the policy response may be an error, a policy-specific answer, or a response that supports a block-page experience. The precise result depends on the Umbrella policy, client, product configuration, and browser. A browser block page may involve additional DNS and web requests; it is not safe to infer a universal HTTP status, destination address, or redirect sequence without examining the capture.
-
-Wireshark only shows packets that cross the selected interface and are not hidden by the capture point or encryption. A local roaming client may change what DNS traffic appears on the physical interface. DNS-over-HTTPS (DoH), DNS-over-TLS (DoT), VPNs, caches, and browser features can also change what is observable.
+- **Placement.** A roaming client on the endpoint moves DNS handling away from the physical interface; capture where the traffic actually flows, not where you assume it does.
+- **Encryption.** DNS-over-HTTPS (DoH), DNS-over-TLS (DoT), and VPNs hide query contents as ordinary web or TLS traffic. HTTPS block pages expose hostnames via SNI at best, never page content, without configured decryption.
+- **Caching.** Endpoint, browser, roaming-client, and upstream resolver caches all serve stale answers. Flush the client cache before each test run.
 
 ## Tools and prerequisites
 
-Before starting, prepare:
+- An Umbrella account with permission to edit policies and destination lists.
+- A test endpoint enrolled in the intended network or roaming-client identity.
+- Wireshark on that endpoint, or a capture point that can observe its traffic.
+- A domain you are authorized to use for testing. The original report used `kali.org` and `forbescollege.edu.np`; treat these as historical examples with no guaranteed current status.
+- An allowed control domain for comparison runs.
+- Storage for `.pcapng` files, plus a log of test date, device, network, and policy conditions.
 
-- An Umbrella account with permission to edit the relevant policy and destination list.
-- A test endpoint enrolled in the intended network identity or roaming-client identity.
-- Wireshark installed on that endpoint, or a capture point that can observe its traffic.
-- A domain you are authorized to use for testing. The original report used `kali.org` and `forbescollege.edu.np`; treat these as historical examples, not as a guarantee that they are currently blocked or suitable for testing.
-- An allowed control domain for comparison.
-- A place to save the capture (`.pcapng`) and record the test date, device, network, and policy conditions.
+Dashboard labels move between Umbrella releases. Follow the equivalent controls in your tenant rather than expecting identical menu names.
 
-Umbrella dashboard labels and workflows can change over time. Follow the equivalent current controls in your tenant rather than assuming that every account uses the same menu names.
+## Step 1: Configure a test block policy
 
-## 1. Configure a test block policy
+1. **Confirm scope.** Pick the endpoint and identity that should receive the rule. Never demonstrate on a production-wide policy.
+2. **Register the network if needed.** For network-based identity, add the public address in the dashboard; an unstable IP may require an update. Endpoint enrollment is separate from this step when using a roaming-client identity.
+3. **Install or verify the roaming client.** Use your organization's deployment instructions, then confirm the client is active and bound to the intended Umbrella identity. Installation alone does not prove policy applies.
+4. **Create the destination list.** In the dashboard (original report: **Policies → Destination Lists → Global Block**), add your authorized test domain and save.
+5. **Attach the list to a policy.** Verify the policy is enabled, targets the test identity, and applies the block action to that list. A saved list on an unused policy changes nothing.
+6. **Account for caches.** Existing DNS answers may persist on the endpoint, browser, client, or resolver. Plan to clear them before testing (see Step 2).
+7. **Record a baseline.** Confirm working DNS and connectivity first, using the control domain or before the block takes effect. A recorded baseline keeps later failures from being misattributed to the policy.
 
-1. **Confirm the test scope.** Identify the endpoint and the policy identity that should receive the test rule. Avoid changing a production-wide policy for a classroom demonstration.
-2. **Register the network if needed.** In the Umbrella dashboard, add the public network address when using network-based identity. A changing public IP may require an updated network identity. This step is not a substitute for endpoint enrollment when using a roaming-client identity.
-3. **Install or verify the roaming client if used.** Install the supported client using your organization’s deployment instructions. Confirm that it is active and associated with the intended Umbrella organization and identity. Do not assume that installation alone proves policy is applying.
-4. **Create or select a destination list.** In the dashboard, open the policy and destination-list controls (the original report refers to **Policies → Destination Lists → Global Block**). Add the authorized test domain, then save the list.
-5. **Attach the list to the applicable policy.** Verify the policy is enabled, applies to the test identity, and includes the block action for the destination list. Saving a list that is not used by the active policy may have no effect.
-6. **Allow for policy and cache effects.** Follow the tenant’s policy deployment behavior. Existing DNS answers may be cached on the endpoint, browser, roaming client, or resolver.
-7. **Check the baseline.** Before the block takes effect, or with a separate allowed test domain, confirm that the endpoint has working DNS and network connectivity. Record the baseline so later failures are not misattributed to the policy.
+## Step 2: Capture the test traffic
 
-> **Screenshot placeholder — Umbrella policy:** Add a sanitized screenshot showing the relevant destination list and policy association. Remove account names, email addresses, public IPs, and other sensitive details before sharing it.
+### Before you capture
 
-## 2. Capture the test traffic
+Log these details per run: date/time (with time zone), OS, network and interface, roaming-client state and expected identity, test domain plus control domain, browser or command used, and any cache flushes performed.
 
-### Prepare a repeatable test
-
-Record the following before capturing:
-
-- Test date and time, including time zone.
-- Operating system, network, and active interface.
-- Whether the roaming client is active and which identity is expected to apply.
-- Test domain, allowed control domain, and browser or command used.
-- Any DNS cache-clearing or browser restart performed.
-
-To reduce stale-cache effects, clear the operating-system DNS cache when appropriate and permitted, then make one fresh lookup. On Windows, for example, an administrator or user with the needed permissions can run:
+Stale caches corrupt results. On Windows, an authorized user runs:
 
 ```text
 ipconfig /flushdns
 ```
 
-This clears the Windows DNS client cache, but does not necessarily clear browser, roaming-client, or upstream resolver caches. On other operating systems, use the platform’s documented DNS-cache procedure.
+This clears only the Windows DNS client cache. Browser, roaming-client, and upstream resolver caches need their own steps; on other systems use the platform's documented procedure.
 
-### Wireshark steps
+### Wireshark procedure
 
-1. Open Wireshark and select the interface carrying the endpoint’s network traffic. Interface names and counters can help identify the active adapter; a short test capture can confirm the choice.
-2. Start with **no capture filter** for the first run if practical. A narrow capture filter can discard useful traffic before you know which resolver path is in use.
-3. Start capturing before making the test request.
-4. Trigger exactly one lookup for the blocked test domain, then try opening it in the browser if the exercise includes block-page behavior.
-5. Test the allowed control domain under the same conditions, preferably in a separate capture or clearly separated time window.
-6. Stop the capture and save it as a `.pcapng` file. Use a descriptive name, for example `umbrella-block-test-YYYY-MM-DD.pcapng`.
-7. Keep the original capture unchanged. Create a redacted copy before sharing any evidence.
+1. Select the interface carrying the endpoint's traffic. Verify against interface counters or a short test capture.
+2. Start with **no capture filter** on the first run. A narrow BPF filter can silently drop the exact traffic you're trying to find before you know which resolver path is in use.
+3. Begin capturing **before** any request.
+4. Trigger one lookup for the blocked domain, then open it in the browser if testing block-page behavior.
+5. Repeat with the control domain, in a separate capture or cleanly separated time window.
+6. Stop and save as `.pcapng` with a descriptive name, e.g. `umbrella-block-test-2024-07-20.pcapng`.
+7. Never edit the original capture. Share only redacted copies.
 
-> **Screenshot placeholder — Wireshark interface:** Add a screenshot showing the selected interface and packet capture starting. Hide unrelated interface names or identifying information if necessary.
+### Capture filters vs display filters
 
-> **Screenshot placeholder — test attempt:** Add a screenshot of the controlled blocked-domain attempt and a matching timestamp. Do not include unrelated browser tabs or personal information.
+A **capture filter** (BPF syntax) decides what gets saved. `port 53` catches ordinary DNS but misses encrypted, tunneled, or locally handled traffic, so apply it only once you know which path carries the queries you need.
 
-### Capture filters versus display filters
+A **display filter** hides packets from view without deleting them from the file, and can be broadened again at any time. Use display filters while exploring; use capture filters when disk or privacy demands less data on the wire.
 
-A **capture filter** (BPF syntax) limits which packets are saved. For example, `port 53` captures ordinary DNS over UDP or TCP, but can miss relevant traffic when DNS is encrypted, tunneled, or handled locally. Use it only when you know that this is the traffic path you need.
+## Step 3: Analyze the capture
 
-A **display filter** hides packets from the current view without deleting them from the saved capture. It is generally safer during initial analysis because you can broaden the view again.
-
-## 3. Analyze the capture
-
-Start broad, then narrow the view. These Wireshark display filters are useful starting points:
+Start broad, then narrow down:
 
 | Purpose | Display filter |
 |---|---|
-| DNS packets | `dns` |
-| Queries for a particular domain | `dns.qry.name == "example.com"` |
-| DNS responses | `dns.flags.response == 1` |
-| DNS responses with a non-zero response code | `dns.flags.response == 1 && dns.flags.rcode != 0` |
+| All DNS packets | `dns` |
+| Queries for one domain | `dns.qry.name == "example.com"` |
+| All DNS responses | `dns.flags.response == 1` |
+| Responses with a non-zero code | `dns.flags.response == 1 && dns.flags.rcode != 0` |
 | Ordinary DNS over UDP or TCP | `udp.port == 53 \|\| tcp.port == 53` |
-| HTTP responses with status 302, if HTTP is visible and dissected | `http.response.code == 302` |
+| HTTP redirect responses | `http.response.code == 302` |
 | TLS ClientHello messages | `tls.handshake.type == 1` |
-| TLS SNI containing a block-page hostname, if SNI is present | `tls.handshake.extensions_server_name contains "block.opendns.com"` |
+| SNI naming a block-page host, if present | `tls.handshake.extensions_server_name contains "block.opendns.com"` |
 
-Replace `example.com` with the exact test domain. Filters are investigative aids, not proof that a policy was or was not applied. For example, an empty `dns` view may mean that the query was cached, encrypted, tunneled, or captured on the wrong interface.
+Replace `example.com` with your exact test domain. Empty results are not proof of a missing query: the lookup may have been cached, encrypted, tunneled, or seen on another interface.
 
 ### DNS analysis checklist
 
-For each query/response pair, inspect:
+For every query/response pair:
 
-1. **Query name and type:** Is the requested name the test domain? Is the client asking for `A`, `AAAA`, or another record type?
-2. **Response code:** Check `NOERROR`, `NXDOMAIN`, or another response code. `NOERROR` alone does not mean the expected website address was returned; inspect the answer section too.
-3. **Answer records:** Record any `A`, `AAAA`, or `CNAME` records and their TTLs. Compare them with the allowed control and with the expected policy behavior for this tenant.
-4. **Query/response pairing:** Match transaction ID, endpoints, and timestamps. Retries and parallel `A`/`AAAA` lookups are common.
-5. **Resolver path:** Note the packet’s source and destination addresses, transport, and interface. These details can help identify whether the capture shows a local stub, network resolver, or another path, but should be interpreted in context.
-6. **Follow-on traffic:** If the browser displays a block page, inspect whether it resolves and contacts another hostname. If the traffic is HTTPS, the page content is encrypted unless decryption is specifically configured; do not expect Wireshark to show the full URL or page content by default.
+1. **Name and type.** Is this the test domain? `A`, `AAAA`, or something else?
+2. **Response code.** `NOERROR` alone proves nothing; check whether the answer section carries real records.
+3. **Answer records.** Note `A`, `AAAA`, and `CNAME` values and TTLs, then compare against your control domain.
+4. **Pairing.** Match transaction IDs, endpoints, and timestamps. Retries plus parallel `A`/`AAAA` lookups are normal.
+5. **Path.** Record source/destination addresses, transport, and interface to tell stub resolvers from network resolvers.
+6. **Follow-on traffic.** If a block page rendered, find the DNS lookup and requests it triggered. Over HTTPS, expect hostnames in TLS metadata only; full URLs and page content stay encrypted unless decryption is configured.
 
-### Interpreting a possible block-page flow
+### Reading the block-page flow correctly
 
-A DNS policy decision and a web redirect are different events. DNS returns records or an error; an HTTP redirect is a web response. Depending on the configured block-page behavior, a client may receive a policy-specific DNS answer and then request a block-page host, or it may simply receive a DNS error or browser error. HTTPS can produce additional certificate or browser behavior. Therefore:
+DNS decisions and HTTP redirects are different events. Depending on configuration, a blocked domain may yield an error code, a policy-specific answer, or an answer that leads to a block page plus extra lookups and requests; HTTPS adds its own certificate behavior on top.
 
-- Do not assume every block produces HTTP `302`.
-- Do not assume the block-page hostname or IP address is identical in every deployment.
-- Confirm any redirect by finding the actual HTTP response in the capture; the `http` filter will not expose encrypted HTTPS content.
-- Use the Umbrella policy/logging view as a second source of evidence when available.
+Practical rules:
 
-> **Screenshot placeholder — DNS evidence:** Add a Wireshark screenshot showing the test query and its response fields (query name, response code, answer section, and timestamps). Redact client/public IPs before publication.
+- Don't assume every block produces an HTTP `302`.
+- Don't assume the block-page hostname is identical across deployments.
+- Confirm redirects from actual HTTP responses in the capture; the `http` filter cannot read encrypted HTTPS content.
+- Cross-check against Umbrella's activity logs when you have access.
 
-> **Screenshot placeholder — follow-on traffic:** If a block page is observed, add a separate screenshot showing the relevant DNS or web request/response sequence. Label fields that are directly visible; do not infer encrypted contents.
+## Results
 
-## Record results
+### What the original lab documented
 
-The original project report describes a DNS-level block and a block-page experience. The repository currently contains the report but no standalone packet capture, so exact DNS response codes, answer addresses, HTTP status codes, and timings cannot be independently confirmed from the repository alone. Fill in this table from your own authorized capture rather than copying assumed values.
+The July 2024 screenshots below record these observations:
+
+| Observation | Evidence |
+|---|---|
+| `www.kali.org` and `forbescollege.edu.np` rendered Umbrella block pages citing category **Block List** | Figures 9 and 10 |
+| Block-list entries existed for both domains (3 total, action: Blocked) | Figure 5 |
+| Capture ran on the Wi-Fi interface with `dns` and later HTTP/TLS display filters applied | Figures 6–8, 12, and 13 |
+| Follow-on traffic included requests tagged with OpenDNS session identifiers (`/s/block.opendns.com/?x=OpenDNS-SessionId...`) receiving HTTP `302 Moved Temporarily`, plus parallel TLSv1.3 connections | Figure 13 |
+
+Exact response codes, answer addresses, and timings are not visible in the included figures. Fill the worksheet from your own run:
 
 | Test | Query observed? | DNS response code | Answer / CNAME | Follow-on request or page | Evidence (frame numbers) |
 |---|---|---|---|---|---|
-| Blocked test domain | To be measured | To be measured | To be measured | To be measured | To be recorded |
-| Allowed control domain | To be measured | To be measured | To be measured | To be measured | To be recorded |
+| Blocked test domain | | | | | |
+| Allowed control domain | | | | | |
 
-A strong result includes the policy configuration, the client identity, a fresh DNS query, its matching response, and a comparison with a control test. Keep observations separate from interpretation; for example, report the response code and answer first, then explain why they are consistent with the configured policy.
+A solid result pairs policy configuration and client identity with a fresh query, its matching response, and the control comparison. Report observations first (codes, records), then interpretation.
 
 ## Troubleshooting
 
-| Symptom | Possible causes | Checks |
+| Symptom | Likely causes | Checks |
 |---|---|---|
-| No DNS packets appear | Wrong interface; cached lookup; encrypted DNS; roaming-client tunnel; capture started too late | Confirm interface counters, start before the lookup, retry after an appropriate cache clear, and inspect the client/resolver configuration. |
-| The domain still resolves normally | Policy not attached or not enabled; wrong identity; propagation delay; cached answer; domain mismatch | Verify the test endpoint’s effective identity and policy, exact domain entry, policy status, and a fresh lookup. Check Umbrella activity logs if available. |
-| DNS response is visible but browser does not show a block page | Policy may return an error rather than a redirect; browser cache or HTTPS behavior; block-page settings; network access issue | Examine the actual response and policy configuration. Do not treat a missing page as proof that the DNS policy failed. |
-| Browser shows a block page but Wireshark shows no HTTP 302 | Page may use HTTPS, a different flow, or a policy response other than HTTP redirection | Inspect DNS and TLS metadata and verify the policy event in Umbrella. Encrypted page content is not ordinarily visible in a packet capture. |
-| Only some clients are blocked | Different network/device identities, roaming-client status, IPv4/IPv6 path differences, or different DNS configuration | Compare identity and resolver configuration on working and non-working clients; test `A` and `AAAA` behavior. |
-| Repeated queries or inconsistent results | Retries, parallel record types, caches, roaming between networks, or multiple resolvers | Note timestamps, record types, interfaces, client state, and policy identity for each run. |
+| No DNS packets appear | Wrong interface; cached lookup; encrypted DNS; roaming-client tunnel; capture started late | Verify interface counters; start before the lookup; clear caches appropriately; inspect client/resolver config. |
+| Domain still resolves normally | Policy not attached or enabled; wrong identity; propagation delay; cached answer; domain typo | Check the endpoint's effective identity and policy, exact list entries, and policy status; retest fresh; consult Umbrella activity logs. |
+| DNS response visible but no block page in browser | Error-style policy response instead of redirect; browser cache; HTTPS behavior; network issue | Inspect the actual response and policy config. A missing page is not proof the DNS policy failed. |
+| Block page shows, but no HTTP 302 in capture | Page delivered over HTTPS or a non-redirect flow | Check DNS/TLS metadata and verify the event in Umbrella logs; expect encrypted content by default. |
+| Only some clients blocked | Divergent identities, roaming-client state, IPv4/IPv6 paths, or resolver config | Compare identity and DNS setup on working vs failing clients; test `A` and `AAAA` separately. |
+| Repeated queries or inconsistent results | Retries, parallel record types, caches, network roaming, multiple resolvers | Log timestamps, record types, interfaces, client state, and policy identity for every run. |
 
 ## Security, privacy, and limitations
 
-- Capture only traffic needed for the lab and only with authorization. A packet capture can contain names, IP addresses, session metadata, and sometimes sensitive application data.
-- DNS-layer filtering controls name resolution; it is not equivalent to blocking every possible connection to an IP address. Other controls may be needed for a broader security policy.
-- DNS encryption, VPNs, proxies, browser caches, IPv6, and application-specific resolvers can affect policy visibility or the packets seen at a particular interface. Their presence should be documented as a limitation, not silently treated as evidence of a policy failure.
-- This project’s capture method can demonstrate the behavior observed in one environment. It cannot, without additional experiments, establish that Umbrella uses DPI or IP blocking in that environment.
-- Keep packet captures private. Before publishing screenshots or `.pcapng` files, inspect and redact identifying information and unrelated traffic.
-- Use filtering to enforce an authorized organizational or classroom policy. This README does not provide instructions for evading an organization’s security controls.
+- Capture the minimum traffic needed, only with authorization. Captures can carry names, IP addresses, session metadata, and application data.
+- DNS filtering governs name resolution; it is not a blanket ban on connecting to an address. Broader policies may need other controls.
+- Document DoH/DoT, VPNs, proxies, browser caches, IPv6 quirks, and app-specific resolvers as limitations affecting what the capture can show.
+- This method demonstrates behavior in one environment. It cannot establish that Umbrella uses DPI or IP blocking without separate experiments.
+- Redact identifying information and unrelated traffic from screenshots and `.pcapng` files before publishing.
+- Use filtering for authorized organizational or classroom policy. This README does not cover evading an organization's security controls.
 
 ## Original report screenshots
 
-These 14 PNGs are extracted from the original report in document order. Click a preview to open its full-size image. They are unredacted copies of the report images and may show device, network, or account details.
+The 14 PNGs below are extracted from the original report in document order. Click a preview to open the full-size image. They are unredacted copies and may show device, network, or account details.
 
 <details>
-<summary>View the 14 extracted images</summary>
+<summary>View all 14 images</summary>
 
-### 1. Forbes College logo
+### Umbrella configuration
+
+#### 1. Forbes College logo
 [![Forbes College logo](docs/screenshots/01-forbes-college-logo.png)](docs/screenshots/01-forbes-college-logo.png)
 
-### 2. Cisco Umbrella sign-in page
+#### 2. Cisco Umbrella sign-in page
 [![Cisco Umbrella sign-in page](docs/screenshots/02-umbrella-login.png)](docs/screenshots/02-umbrella-login.png)
 
-### 3. Network identity configuration
+#### 3. Network identity configuration
 [![Network identity configuration](docs/screenshots/03-network-identity.png)](docs/screenshots/03-network-identity.png)
 
-### 4. Roaming-client status
+#### 4. Roaming-client status
 [![Roaming-client status](docs/screenshots/04-roaming-client-status.png)](docs/screenshots/04-roaming-client-status.png)
 
-### 5. Global Block destination list
+#### 5. Global Block destination list
 [![Global Block destination list](docs/screenshots/05-global-block-list.png)](docs/screenshots/05-global-block-list.png)
 
-### 6. Wireshark capture screen
+### Wireshark session
+
+#### 6. Wireshark capture screen
 [![Wireshark capture screen](docs/screenshots/06-wireshark-capture-screen.png)](docs/screenshots/06-wireshark-capture-screen.png)
 
-### 7. Wireshark interface selection
+#### 7. Wireshark interface selection
 [![Wireshark interface selection](docs/screenshots/07-wireshark-interface-selection.png)](docs/screenshots/07-wireshark-interface-selection.png)
 
-### 8. Wireshark capture control
+#### 8. Capture start control
 [![Wireshark capture control](docs/screenshots/08-wireshark-capture-control.png)](docs/screenshots/08-wireshark-capture-control.png)
 
-### 9. Block page for kali.org
+### Block evidence
+
+#### 9. Block page for kali.org
 [![Umbrella block page for kali.org](docs/screenshots/09-blocked-kali-org.png)](docs/screenshots/09-blocked-kali-org.png)
 
-### 10. Block page for Forbes College
+#### 10. Block page for Forbes College
 [![Umbrella block page for Forbes College](docs/screenshots/10-blocked-forbes-college.png)](docs/screenshots/10-blocked-forbes-college.png)
 
-### 11. Stop-capture control
+### Capture analysis
+
+#### 11. Stop-capture control
 [![Wireshark stop-capture control](docs/screenshots/11-stop-capture.png)](docs/screenshots/11-stop-capture.png)
 
-### 12. Wireshark display filter
+#### 12. Wireshark display filter
 [![Wireshark display filter](docs/screenshots/12-wireshark-display-filter.png)](docs/screenshots/12-wireshark-display-filter.png)
 
-### 13. Wireshark traffic analysis
+#### 13. HTTP/TLS traffic analysis
 [![Wireshark traffic analysis](docs/screenshots/13-wireshark-traffic-analysis.png)](docs/screenshots/13-wireshark-traffic-analysis.png)
 
-### 14. DNS response analysis
+#### 14. DNS response analysis
 [![Wireshark DNS response analysis](docs/screenshots/14-dns-response-analysis.png)](docs/screenshots/14-dns-response-analysis.png)
 
 </details>
@@ -272,36 +273,32 @@ These 14 PNGs are extracted from the original report in document order. Click a 
 
 | Term | Meaning |
 |---|---|
-| DNS | Domain Name System; translates names such as `example.com` into records including IP addresses. |
-| DNS resolver | The service that processes DNS queries and returns answers or errors. |
-| Destination list | A set of domains used by an Umbrella policy to apply an allow or block action. |
-| Roaming client | Endpoint software used to apply Umbrella policy when a device is away from a protected network, subject to its configuration and status. |
-| Capture filter | A filter applied while capturing that determines which packets are saved. |
-| Display filter | A Wireshark expression that changes which saved packets are currently shown. |
-| `A` / `AAAA` | DNS record types for IPv4 / IPv6 addresses. |
-| CNAME | DNS alias record that points one domain name to another. |
-| DoH / DoT | DNS over HTTPS / DNS over TLS; encrypted DNS transports that can make DNS queries appear as encrypted web or TLS traffic in a capture. |
-| SNI | TLS Server Name Indication; a hostname sometimes visible in a TLS handshake, depending on protocol and configuration. |
-| TTL | Time to live; a DNS value that indicates how long a record may be cached. |
-| PCAPNG | A common packet-capture file format supported by Wireshark. |
+| DNS | Domain Name System; resolves names such as `example.com` into records, including IP addresses. |
+| DNS resolver | The service that answers queries with records or error codes. |
+| Destination list | A domain set an Umbrella policy uses to apply allow or block actions. |
+| Roaming client | Endpoint software applying Umbrella policy away from a protected network, subject to its status and configuration. |
+| Capture filter | BPF syntax deciding which packets get saved during capture. |
+| Display filter | Wireshark expression controlling which saved packets are shown right now. |
+| `A` / `AAAA` | Record types carrying IPv4 / IPv6 addresses. |
+| CNAME | Alias record pointing one name at another. |
+| DoH / DoT | DNS over HTTPS / TLS; encrypted transports that make queries look like ordinary web or TLS traffic. |
+| SNI | TLS Server Name Indication; a hostname occasionally visible in the handshake, depending on protocol and configuration. |
+| TTL | Time to live; how long a DNS record may be cached. |
+| PCAPNG | Standard packet-capture format supported by Wireshark. |
 
 ## Repository contents
 
 | File | Description |
 |---|---|
-| `README.md` | Project overview, lab procedure, analysis guide, and reporting notes. |
+| `README.md` | Lab procedure, analysis guide, and reporting notes (this file). |
 | `Ciscoumbrella-bysujal.docx` | Original project report with setup and capture screenshots. |
-| `docs/screenshots/` | The 14 PNG images extracted from the report. |
+| `docs/screenshots/` | 14 PNG images extracted from the report. |
 
 ## References
 
 - [Cisco Umbrella](https://umbrella.cisco.com/)
 - [Cisco Umbrella documentation](https://docs.umbrella.com/)
 - [Wireshark downloads](https://www.wireshark.org/download.html)
-- [Wireshark User’s Guide](https://www.wireshark.org/docs/wsug_html_chunked/)
+- [Wireshark User's Guide](https://www.wireshark.org/docs/wsug_html_chunked/)
 - [Wireshark display-filter reference](https://www.wireshark.org/docs/dfref/)
-- [Kali Linux](https://www.kali.org/) and [Forbes College](https://forbescollege.edu.np/) — domains cited in the original report as examples; their current policy status is not asserted here.
-
----
-
-*This README expands the July 2024 project report into a reproducible lab and analysis guide. Product interfaces and network behavior can change; verify all observations in the environment being tested.*
+- [Kali Linux](https://www.kali.org/) and [Forbes College](https://forbescollege.edu.np/) — domains cited in the original report as test examples; their current policy status is not asserted here.
